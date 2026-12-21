@@ -65,7 +65,7 @@ if (isset($_GET['manifest'])) {
     header('Content-Type: application/json');
     header('Cache-Control: private, no-store');
     header('X-Content-Type-Options: nosniff');
-    echo json_encode($storage->publishedPaths($directory), JSON_THROW_ON_ERROR);
+    echo json_encode($storage->publishedPaths($directory), \JSON_THROW_ON_ERROR);
 
     exit;
 }

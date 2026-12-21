@@ -32,13 +32,15 @@ final class PackageStorage
         private readonly FilesystemOperator $filesystem,
     ) {}
 
-    /** List published resources without exposing the original archive. */
+    /**
+     * List published resources without exposing the original archive.
+     */
     public function publishedPaths(string $directory): array
     {
         $paths = [];
         foreach ($this->filesystem->listContents($directory, true) as $entry) {
             if ($entry->isFile()) {
-                $paths[] = substr($entry->path(), strlen($directory) + 1);
+                $paths[] = substr($entry->path(), \strlen($directory) + 1);
             }
         }
 
