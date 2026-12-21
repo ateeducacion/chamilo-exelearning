@@ -28,7 +28,9 @@ test.describe.serial('package lifecycle', () => {
     await expect(page.locator(`tr[data-package-id="${id}"] .exelearning-actions`)).toHaveCount(0);
     await page.getByRole('link', { name: TITLE }).click();
     await expect(page.frameLocator('iframe.exelearning-frame').locator('body')).toContainText('Ejemplo');
-    firstContent = await page.locator('iframe.exelearning-frame').getAttribute('src');
+    const course = page.frameLocator('iframe.exelearning-frame');
+    expect(await course.locator('body').evaluate(() => window.origin)).toBe('null');
+    firstContent = await page.locator('iframe.exelearning-frame').getAttribute('data-exe-reader');
 
     const response = await page.request.get(firstContent);
     expect(response.status()).toBe(200);
