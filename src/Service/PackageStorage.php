@@ -32,6 +32,19 @@ final class PackageStorage
         private readonly FilesystemOperator $filesystem,
     ) {}
 
+    /** List published resources without exposing the original archive. */
+    public function publishedPaths(string $directory): array
+    {
+        $paths = [];
+        foreach ($this->filesystem->listContents($directory, true) as $entry) {
+            if ($entry->isFile()) {
+                $paths[] = substr($entry->path(), strlen($directory) + 1);
+            }
+        }
+
+        return $paths;
+    }
+
     public static function packagePrefix(int $courseId, int $packageId): string
     {
         return \sprintf('%s/c%d/p%d', self::ROOT, $courseId, $packageId);

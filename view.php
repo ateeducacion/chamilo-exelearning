@@ -39,10 +39,11 @@ if (null !== $plugin->packageForEdit($id) && $plugin->isEditorEnabled()) {
 $html = '<link rel="stylesheet" href="'.$e($plugin->assetUrl('resources/css/exelearning.css')).'">'
     .'<div class="exelearning-viewer" data-exelearning-viewer>'
     .'<div class="exelearning-toolbar">'.$actions.'</div>'
-    .'<iframe class="exelearning-frame" title="'.$e($package->getTitle()).'" src="'.$e($contentUrl).'"'
-    .' sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-downloads"'
+    .'<iframe class="exelearning-frame" title="'.$e($package->getTitle()).'" data-exe-reader="'.$e($contentUrl).'"'
+    .' sandbox="allow-scripts"'
     .' allow="fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>'
     .'</div>'
+    .'<script type="module" src="'.$e($plugin->assetUrl('resources/js/reader/view.js')).'"></script>'
     .'<script src="'.$e($plugin->assetUrl('resources/js/viewer.js')).'"></script>';
 
 $view = new Template($package->getTitle());
