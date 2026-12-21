@@ -25,8 +25,7 @@ Please report vulnerabilities privately through
   - Every response has an explicit `Content-Type` and `X-Content-Type-Options: nosniff`.
   - HTML gets a CSP with `frame-ancestors 'self'`, plus `sandbox` (an opaque origin) when opened as a top-level page.
   - SVG and XML are served script-free and sandboxed. Unknown types are downloaded, never rendered.
-- **The viewer iframe** is sandboxed but keeps `allow-same-origin`, as in every other eXeLearning integration: packages need it
-  for storage and relative assets. It is defence in depth, not an isolation boundary.
+- **The viewer iframe** uses an opaque sandbox. The host loads published resources with a signed revision token and passes them to the shared reader. Original downloads still require edit rights.
 - **The embedded editor:**
   - Its parent page accepts a message only when it comes from the editor iframe's own window **and** the site origin, so a
     package cannot spoof the editor.
