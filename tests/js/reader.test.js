@@ -44,7 +44,7 @@ async function open(files, attributes = '') {
   const attach = vi.fn(() => ({ detach: vi.fn() }));
   const disposes = [];
   render.mockImplementation(() => {
-    disposes.push(vi.fn());
+    disposes.push(Object.assign(vi.fn(), { navigate: vi.fn() }));
     return disposes.at(-1);
   });
   const requested = [];
@@ -84,10 +84,12 @@ it('requests audio and video only for the page that uses them', async () => {
   expect(disposes[0].mock.invocationCallOrder[0]).toBeLessThan(render.mock.invocationCallOrder[1]);
   expect(attach).toHaveBeenCalledTimes(1);
 
-  // Loaded media is kept for the next visit.
+  // Loaded media is kept for the next visit, and so is the reader that already has it.
   render.mock.calls[1][2].onNavigate(position);
-  await calls(3);
+  await vi.waitFor(() => expect(disposes[1].navigate).toHaveBeenCalledWith(position));
   expect(requested.filter(path => path.endsWith('MP4'))).toHaveLength(1);
+  expect(render).toHaveBeenCalledTimes(2);
+  expect(disposes[1]).not.toHaveBeenCalled();
 });
 
 it('includes the media of a website embedded in the page', async () => {
@@ -121,7 +123,7 @@ it('needs the first page', async () => {
 
 it('shows the last page requested while media is still loading', async () => {
   let signal;
-  await open({
+  const { disposes } = await open({
     'index.html': 'x', 'slow.html': '<video src="slow.mp4"></video>', 'fast.html': 'fast',
     'slow.mp4': options => new Promise((resolve, reject) => {
       signal = options.signal;
@@ -134,11 +136,11 @@ it('shows the last page requested while media is still loading', async () => {
   await vi.waitFor(() => expect(signal).toBeDefined());
   expect(status()).toBe('Loading');
   onNavigate({ path: 'fast.html' });
-  await calls(2);
+  await vi.waitFor(() => expect(disposes[0].navigate).toHaveBeenCalledTimes(1));
   expect(signal.aborted).toBe(true);
   await new Promise(resolve => setTimeout(resolve, 10));
-  expect(render).toHaveBeenCalledTimes(2);
-  expect(render.mock.calls[1][2].initial.path).toBe('fast.html');
+  expect(render).toHaveBeenCalledTimes(1);
+  expect(disposes[0].navigate).toHaveBeenCalledExactlyOnceWith({ path: 'fast.html' });
   expect(status()).toBe('');
 });
 
@@ -182,10 +184,10 @@ it('says so when the media of a page cannot be loaded', async () => {
 });
 
 it('says so when the next page cannot be shown', async () => {
-  await open({ 'index.html': 'x', 'two.html': 'y' }, 'data-error="Failed"');
+  const { disposes } = await open({ 'index.html': 'x', 'two.html': 'y' }, 'data-error="Failed"');
   await calls(1);
   const { onNavigate } = render.mock.calls[0][2];
-  render.mockImplementation(() => { throw new Error('Empty course page'); });
+  disposes[0].navigate.mockImplementation(() => { throw new Error('Empty course page'); });
   onNavigate({ path: 'two.html' });
   await vi.waitFor(() => expect(status()).toBe('Failed'));
 });

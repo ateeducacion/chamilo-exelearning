@@ -36,6 +36,7 @@ async function mount(frame, say) {
   const storage = {};
   let dispose;
   let loading;
+  let rendered;
 
   // The current page stays usable until the next one has its media. Only the last request is shown.
   async function open(initial) {
@@ -44,32 +45,37 @@ async function mount(frame, say) {
     say(frame.dataset.loading);
     const complete = await course.loadMedia(initial.path, signal);
     if (signal.aborted || !frame.isConnected) return;
-    dispose?.();
     say();
-    dispose = renderPackage(frame, input, {
-      root: '', child, initial, storage, onMissing: () => say(frame.dataset.missing),
-      onDownload: () => download(frame, say),
-      onNavigate: position => open(position).catch(() => say(frame.dataset.error)),
-    });
+    // The reader copies the entries it is given. Only media that arrived since needs a new one.
+    if (dispose && rendered === course.entries.size) {
+      dispose.navigate(initial);
+    } else {
+      dispose?.();
+      dispose = undefined;
+      dispose = renderPackage(frame, input, {
+        root: '', child, initial, storage, onMissing: () => say(frame.dataset.missing),
+        onDownload: () => download(frame, say),
+        onNavigate: position => open(position).catch(() => say(frame.dataset.error)),
+      });
+      rendered = course.entries.size;
+    }
     // The package may have been replaced, or the session may have ended, since it was opened.
     if (!complete) say(frame.dataset.media);
   }
   function close() {
+    observer.disconnect();
     loading?.abort();
     dispose?.();
     media.detach();
   }
 
   const observer = new MutationObserver(() => {
-    if (frame.isConnected) return;
-    observer.disconnect();
-    close();
+    if (!frame.isConnected) close();
   });
   observer.observe(document.body, { childList: true, subtree: true });
   try {
     await open({ path: INDEX });
   } catch (error) {
-    observer.disconnect();
     close();
     throw error;
   }
@@ -132,9 +138,10 @@ async function load(frame) {
   return {
     entries,
     async loadMedia(page, signal) {
+      const missing = paths.filter(path => MEDIA.test(path) && !entries.has(path));
+      if (!missing.length) return true;
       const html = pageSource(entries, page);
-      return fetchEntries(paths.filter(path => MEDIA.test(path) && !entries.has(path)
-        && html.includes(path.split('/').pop().toLowerCase())), signal);
+      return fetchEntries(missing.filter(path => html.includes(path.split('/').pop().toLowerCase())), signal);
     },
   };
 }
