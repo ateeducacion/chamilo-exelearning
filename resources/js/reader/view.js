@@ -1,31 +1,90 @@
 import './exe-external-media-host.min.js';
 import { PREVIEW_SANDBOX, renderPackage } from './package-reader.min.js';
 
-async function request(url) {
-  const response = await fetch(url, { credentials: 'same-origin', mode: 'same-origin' });
+const INDEX = 'index.html';
+const MEDIA = /\.(?:mp3|m4a|ogg|oga|opus|wav|aac|flac|mp4|m4v|webm|ogv|mov|avi|mkv)$/i;
+const HTML = /\.x?html?$/i;
+
+async function request(url, options) {
+  const response = await fetch(url, { credentials: 'same-origin', mode: 'same-origin', ...options });
   if (!response.ok) throw new Error('Package resource unavailable');
   return response;
 }
 
 async function start(frame) {
+  const notice = document.createElement('p');
+  notice.className = 'exelearning-status';
+  notice.setAttribute('role', 'status');
+  frame.before(notice);
+  const say = (text = '') => { notice.textContent = text; };
+  say(frame.dataset.loading);
+  try {
+    await mount(frame, say);
+  } catch (error) {
+    notice.remove();
+    throw error;
+  }
+}
+
+async function mount(frame, say) {
   const child = await (await request(new URL('./exe-external-media-child.min.js', import.meta.url))).text();
-  const input = await load(frame);
+  const course = await load(frame);
+  const input = { entries: course.entries, indexEntry: INDEX, filename: frame.title };
   if (!frame.isConnected) return;
   frame.setAttribute('sandbox', PREVIEW_SANDBOX);
   const media = window.exeExternalMediaHost.attach(frame, { inline: true, policy: { strict: true } });
-  try {
-    const dispose = renderPackage(frame, input, { root: '', child });
-    const observer = new MutationObserver(() => {
-      if (frame.isConnected) return;
-      observer.disconnect();
-      dispose();
-      media.detach();
+  const storage = {};
+  let dispose;
+  let loading;
+
+  // The current page stays usable until the next one has its media. Only the last request is shown.
+  async function open(initial) {
+    loading?.abort();
+    const { signal } = loading = new AbortController();
+    say(frame.dataset.loading);
+    const complete = await course.loadMedia(initial.path, signal);
+    if (signal.aborted || !frame.isConnected) return;
+    dispose?.();
+    say();
+    dispose = renderPackage(frame, input, {
+      root: '', child, initial, storage, onMissing: () => say(frame.dataset.missing),
+      onDownload: () => download(frame, say),
+      onNavigate: position => open(position).catch(() => say(frame.dataset.error)),
     });
-    observer.observe(document.body, { childList: true, subtree: true });
-  } catch (error) {
+    // The package may have been replaced, or the session may have ended, since it was opened.
+    if (!complete) say(frame.dataset.media);
+  }
+  function close() {
+    loading?.abort();
+    dispose?.();
     media.detach();
+  }
+
+  const observer = new MutationObserver(() => {
+    if (frame.isConnected) return;
+    observer.disconnect();
+    close();
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  try {
+    await open({ path: INDEX });
+  } catch (error) {
+    observer.disconnect();
+    close();
     throw error;
   }
+}
+
+// Only users who may edit get a link to the original package.
+function download(frame, say) {
+  if (!frame.dataset.download) {
+    say(frame.dataset.downloadDenied);
+    return;
+  }
+  const link = document.createElement('a');
+  link.href = frame.dataset.download;
+  link.download = '';
+  link.click();
 }
 
 for (const frame of document.querySelectorAll('iframe[data-exe-reader]')) {
@@ -42,15 +101,86 @@ async function load(frame) {
   url.searchParams.set('manifest', '1');
   const paths = await (await request(url)).json();
   const entries = new Map();
-  async function next() {
-    while (paths.length) {
-      const path = paths.pop();
-      const parts = path.split('/');
-      if (parts.some(part => !part || part === '.' || part === '..')) throw new Error('Invalid path');
-      const resource = new URL(parts.map(encodeURIComponent).join('/'), url);
-      entries.set(path, new Uint8Array(await (await request(resource)).arrayBuffer()));
+
+  async function fetchEntries(pending, signal) {
+    let complete = true;
+    async function next() {
+      while (pending.length && !signal?.aborted) {
+        const path = pending.pop();
+        const parts = path.split('/');
+        if (parts.some(part => !part || part === '.' || part === '..')) continue;
+        const resource = new URL(parts.map(encodeURIComponent).join('/'), url);
+        try {
+          const response = await request(resource, { signal });
+          const content = MEDIA.test(path) ? await response.blob() : new Uint8Array(await response.arrayBuffer());
+          // The reader cannot show an empty page. Report it as missing.
+          if (content.byteLength !== 0 || !HTML.test(path)) entries.set(path, content);
+        } catch (error) {
+          if (path === INDEX) throw error;
+          complete = false;
+          // The course works without a secondary file. Media is requested again on the next visit.
+        }
+      }
     }
+    await Promise.all(Array.from({ length: 6 }, next));
+    return complete;
   }
-  await Promise.all(Array.from({ length: 6 }, next));
-  return { entries, indexEntry: 'index.html', filename: frame.title };
+
+  await fetchEntries(paths.filter(path => !MEDIA.test(path)));
+  if (!entries.has(INDEX)) throw new Error('Missing first page');
+
+  return {
+    entries,
+    async loadMedia(page, signal) {
+      const html = pageSource(entries, page);
+      return fetchEntries(paths.filter(path => MEDIA.test(path) && !entries.has(path)
+        && html.includes(path.split('/').pop().toLowerCase())), signal);
+    },
+  };
+}
+
+// Lowercase source of a page, of its scripts and of the websites it embeds, which open their own
+// pages without telling the host. File names are matched as text because activities also keep
+// them in JSON.
+function pageSource(entries, page) {
+  const pages = new Set([page]);
+  const scripts = new Set();
+  const text = path => new TextDecoder().decode(entries.get(path));
+  // Adds the package files an attribute names. The parsed document is inert.
+  const linked = (from, selector, add) => {
+    const parsed = new DOMParser().parseFromString(text(from), 'text/html');
+    for (const element of parsed.querySelectorAll(selector)) {
+      const src = element.getAttribute('src');
+      const base = 'https://package.invalid/' + from;
+      if (!URL.canParse(src, base)) continue;
+      const path = decode(new URL(src, base).pathname.slice(1));
+      if (entries.has(path)) add(path);
+    }
+  };
+  linked(page, 'iframe[src]', path => {
+    pages.add(path);
+    const directory = path.slice(0, path.lastIndexOf('/') + 1);
+    if (page.startsWith(directory)) return;
+    for (const name of entries.keys()) if (name.startsWith(directory) && HTML.test(name)) pages.add(name);
+  });
+  for (const path of pages) if (HTML.test(path)) linked(path, 'script[src]', script => scripts.add(script));
+  return decode(entities([...pages, ...scripts].map(text).join('\n'))).toLowerCase();
+}
+
+// The characters a file name may have escaped in HTML.
+function entities(text) {
+  const names = { amp: '&', quot: '"', apos: "'" };
+  return text.replace(/&(?:#(\d{1,6})|#x([\da-f]{1,5})|(amp|quot|apos));/gi, (_, decimal, hex, name) => (
+    name ? names[name.toLowerCase()] : String.fromCodePoint(decimal ? Number(decimal) : parseInt(hex, 16))
+  ));
+}
+
+function decode(text) {
+  return text.replace(/(?:%[0-9a-f]{2})+/gi, escaped => {
+    try {
+      return decodeURIComponent(escaped);
+    } catch {
+      return escaped;
+    }
+  });
 }

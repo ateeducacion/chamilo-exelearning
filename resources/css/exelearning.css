@@ -9,6 +9,7 @@
 
 .exelearning-viewer { display: flex; flex-direction: column; gap: .5rem; }
 .exelearning-toolbar { display: flex; flex-wrap: wrap; gap: .5rem; }
+.exelearning-status { margin: 0; }
 .exelearning-frame { width: 100%; height: 80vh; min-height: 480px; border: 1px solid #ccc; border-radius: 4px; background: #fff; }
 .exelearning-viewer:fullscreen { background: #fff; padding: .5rem; }
 .exelearning-viewer:fullscreen .exelearning-frame { height: calc(100vh - 4rem); }

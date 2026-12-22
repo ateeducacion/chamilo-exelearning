@@ -41,6 +41,11 @@ $strings['hidden'] = 'hidden';
 $strings['confirm_delete'] = 'Delete this package and all its files? This cannot be undone.';
 $strings['back_to_list'] = 'Back to the list';
 $strings['fullscreen'] = 'Fullscreen';
+$strings['reader_loading'] = 'Loading…';
+$strings['reader_error'] = 'The package could not be loaded.';
+$strings['reader_missing'] = 'This page or file is not available in the package.';
+$strings['reader_media'] = 'Some audio or video could not be loaded. Reload the page to try again.';
+$strings['reader_download_denied'] = 'Only users who can edit this package can download it.';
 
 $strings['package_uploaded'] = 'Package uploaded.';
 $strings['package_renamed'] = 'Package renamed.';

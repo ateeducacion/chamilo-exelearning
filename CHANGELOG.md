@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- The viewer requests audio and video only for the page that uses them, and a missing secondary file no longer
+  prevents the whole package from opening. A notice says when some media could not be loaded.
+- The package's own download button downloads the original `.elpx` for users who can edit it and explains the
+  restriction to everyone else.
+
 ## [4.0.6]
 
 First release, bundling eXeLearning editor v4.0.6. Plugin releases follow the bundled editor version, as in the

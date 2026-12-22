@@ -41,6 +41,11 @@ $strings['hidden'] = 'oculto';
 $strings['confirm_delete'] = '¿Eliminar este paquete y todos sus archivos? No se puede deshacer.';
 $strings['back_to_list'] = 'Volver a la lista';
 $strings['fullscreen'] = 'Pantalla completa';
+$strings['reader_loading'] = 'Cargando…';
+$strings['reader_error'] = 'No se ha podido cargar el paquete.';
+$strings['reader_missing'] = 'Esta página o este archivo no está disponible en el paquete.';
+$strings['reader_media'] = 'No se ha podido cargar parte del audio o del vídeo. Vuelva a cargar la página.';
+$strings['reader_download_denied'] = 'Solo puede descargar este paquete quien puede editarlo.';
 
 $strings['package_uploaded'] = 'Paquete subido.';
 $strings['package_renamed'] = 'Paquete renombrado.';
