@@ -92,7 +92,24 @@ it('requests audio and video only for the page that uses them', async () => {
   expect(disposes[1]).not.toHaveBeenCalled();
 });
 
+it('revisits a page with cached iframe media while another file is still unloaded', async () => {
+  const { disposes, requested } = await open({
+    'index.html': '<iframe src="clip.mp4"></iframe>',
+    'other.html': 'Other',
+    'clip.mp4': 'video',
+    'unused.mp3': 'audio',
+  }, 'data-error="Failed"');
+  await calls(1);
+  const { onNavigate } = render.mock.calls[0][2];
+  await onNavigate({ path: 'other.html' });
+  await onNavigate({ path: 'index.html' });
+  expect(status()).toBe('');
+  expect(disposes[0].navigate.mock.calls).toEqual([[{ path: 'other.html' }], [{ path: 'index.html' }]]);
+  expect(requested.sort()).toEqual(['clip.mp4', 'index.html', 'other.html']);
+});
+
 it('includes the media of a website embedded in the page', async () => {
+  vi.stubGlobal('URL', class extends URL { static canParse = undefined; });
   const { requested } = await open({
     'index.html': '<iframe src="content/resources/site/start.html"></iframe>',
     'content/resources/site/start.html': '<a href="more.html">More</a>',
@@ -173,7 +190,7 @@ it.each([
 });
 
 it('opens a page with an address that is not valid', async () => {
-  await open({ 'index.html': '<iframe src="https://"></iframe>' });
+  await open({ 'index.html': '<iframe src="https://"></iframe>', 'unused.mp3': 'audio' });
   await calls(1);
 });
 

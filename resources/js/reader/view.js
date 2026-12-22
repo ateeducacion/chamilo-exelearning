@@ -158,10 +158,14 @@ function pageSource(entries, page) {
     const parsed = new DOMParser().parseFromString(text(from), 'text/html');
     for (const element of parsed.querySelectorAll(selector)) {
       const src = element.getAttribute('src');
-      const base = 'https://package.invalid/' + from;
-      if (!URL.canParse(src, base)) continue;
-      const path = decode(new URL(src, base).pathname.slice(1));
-      if (entries.has(path)) add(path);
+      let url;
+      try {
+        url = new URL(src, 'https://package.invalid/' + from);
+      } catch {
+        continue;
+      }
+      const path = decode(url.pathname.slice(1));
+      if (entries.has(path) && !MEDIA.test(path)) add(path);
     }
   };
   linked(page, 'iframe[src]', path => {
