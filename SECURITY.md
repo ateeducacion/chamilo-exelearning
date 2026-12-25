@@ -12,10 +12,12 @@ Please report vulnerabilities privately through
   rename, hide or delete packages. Students never can.
 - **Validation before storage.** The archive must be a valid ZIP with an ODE 2.0 `content.xml` and an `index.html`. These are
   rejected:
-  - path traversal, absolute paths, drive letters, backslashes and control characters;
+  - path traversal, absolute paths, drive letters, backslashes, control characters and more than 20 nested folders;
   - symbolic links and executable or server-configuration file names;
   - more than 10 000 entries or more than 1 GiB uncompressed;
-  - suspicious compression ratios, and entries larger than their declared size.
+  - suspicious compression ratios, and entries larger than their declared size;
+  - a `content.xml` that is not plain UTF-8, declares anything inside its DOCTYPE or is over the limits in
+    `src/Service/PackageMetadata.php`.
 
   Nothing is written for a rejected archive.
 - **Storage** is Chamilo's private `plugins` filesystem, outside the web root by default.

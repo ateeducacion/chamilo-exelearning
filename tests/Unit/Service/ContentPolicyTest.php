@@ -90,6 +90,9 @@ final class ContentPolicyTest extends TestCase
 
         yield 'directory entry' => ['content/', true];
 
+        // Only a new package has a limit of folders: a stored one is still served.
+        yield 'more than 20 folders' => [str_repeat('a/', 21).'index.html', true];
+
         yield 'unicode' => ['contenido/imágenes/ñ.png', true];
 
         yield 'empty' => ['', false];

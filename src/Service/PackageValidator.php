@@ -63,6 +63,10 @@ final class PackageValidator
                 throw new PackageException(isset($files['contentv3.xml']) ? PackageException::LEGACY_ELP : PackageException::NOT_EXELEARNING);
             }
 
+            // Over this size it is always over the limit of PackageMetadata.
+            if ($files['content.xml'] > 60 * PackageMetadata::MAX_SUM) {
+                throw new PackageException(PackageException::TOO_LARGE);
+            }
             $metadata = PackageMetadata::fromContentXml((string) $zip->getFromName('content.xml'));
             if (null === $metadata) {
                 throw new PackageException(PackageException::NOT_EXELEARNING);
@@ -99,8 +103,9 @@ final class PackageValidator
                 continue;
             }
 
+            // A declared size of 2^63 bytes or more reads as negative.
             $total += $size;
-            if ($total > $this->maxUncompressedBytes) {
+            if ($size < 0 || $total > $this->maxUncompressedBytes) {
                 throw new PackageException(PackageException::TOO_LARGE);
             }
 
@@ -115,7 +120,7 @@ final class PackageValidator
     }
 
     /**
-     * Check one entry: safe name, not a symlink, plausible compression ratio.
+     * Check one entry: safe name in at most 20 folders, not a symlink, plausible compression ratio.
      *
      * @return array{string, ?int} entry name and declared size (null for a directory)
      */
@@ -127,7 +132,8 @@ final class PackageValidator
         }
 
         $name = (string) $stat['name'];
-        if (!PackagePath::isSafe($name) || PackagePath::isForbiddenName($name)) {
+        // Real courses nest up to 6 folders.
+        if (!PackagePath::isSafe($name) || PackagePath::isForbiddenName($name) || substr_count($name, '/') > 20) {
             throw new PackageException(PackageException::UNSAFE_PATH);
         }
 

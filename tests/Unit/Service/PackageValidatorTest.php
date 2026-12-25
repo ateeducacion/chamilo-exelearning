@@ -115,6 +115,39 @@ final class PackageValidatorTest extends TestCase
         (new PackageValidator(maxUncompressedBytes: 100))->validate(ZipFactory::valid(['big.txt' => str_repeat('x', 200)]), 'p.elpx');
     }
 
+    public function testDoesNotReadAContentXmlOverTheLimit(): void
+    {
+        // The random part keeps its compression ratio within the limit.
+        $package = ZipFactory::make(['content.xml' => str_pad(random_bytes(1_000_000), 60_000_001)]);
+        memory_reset_peak_usage();
+        $before = memory_get_peak_usage();
+
+        try {
+            (new PackageValidator())->validate($package, 'a.elpx');
+            self::fail('The package was accepted.');
+        } catch (PackageException $exception) {
+            self::assertSame(PackageException::TOO_LARGE, $exception->getMessage());
+        }
+        self::assertLessThan(5_000_000, memory_get_peak_usage() - $before);
+    }
+
+    public function testRejectsMoreThanTwentyNestedFolders(): void
+    {
+        $path = str_repeat('a/', 20).'b.txt';
+        self::assertArrayHasKey($path, (new PackageValidator())->validate(ZipFactory::valid([$path => 'x']), 'p.elpx')->files);
+
+        $this->expectExceptionObject(new PackageException(PackageException::UNSAFE_PATH));
+        (new PackageValidator())->validate(ZipFactory::valid(['a/'.$path => 'x']), 'p.elpx');
+    }
+
+    public function testRejectsANegativeDeclaredSize(): void
+    {
+        self::assertSame(0, (new PackageValidator())->validate(ZipFactory::declaring(0), 'p.elpx')->files['a.txt']);
+
+        $this->expectExceptionObject(new PackageException(PackageException::TOO_LARGE));
+        (new PackageValidator())->validate(ZipFactory::declaring(-1), 'p.elpx');
+    }
+
     public function testRejectsLegacyElpByExtension(): void
     {
         $this->expectExceptionObject(new PackageException(PackageException::LEGACY_ELP));
