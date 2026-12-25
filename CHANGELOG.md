@@ -5,8 +5,12 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- Packages that nest more than 20 folders, or whose `content.xml` is not plain UTF-8, declares anything inside its DOCTYPE
+  or is too large to parse, are now rejected.
 
 ### Fixed
+- Packages that eXeLearning took more than two seconds to export are no longer refused as damaged.
 - The viewer requests audio and video only for the page that uses them, and a missing secondary file no longer
   prevents the whole package from opening. A notice says when some media could not be loaded.
 - The package's own download button downloads the original `.elpx` for users who can edit it and explains the

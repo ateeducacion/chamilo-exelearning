@@ -66,6 +66,25 @@ XML;
         return $path;
     }
 
+    /**
+     * A valid package plus an empty a.txt that declares $size bytes. ZipArchive
+     * cannot write that, so the ZIP is built by hand, with its sizes in ZIP64 fields.
+     */
+    public static function declaring(int $size): string
+    {
+        $files = '';
+        $directory = '';
+        foreach (['content.xml' => self::CONTENT_XML, 'index.html' => 'x', 'a.txt' => ''] as $name => $contents) {
+            $data = (string) gzdeflate($contents);
+            $extra = pack('vvPP', 1, 16, 'a.txt' === $name ? $size : \strlen($contents), \strlen($data));
+            $header = pack('vvvvvVVVvv', 45, 0, 8, 0, 33, crc32($contents), 0xFFFFFFFF, 0xFFFFFFFF, \strlen($name), \strlen($extra));
+            $directory .= "PK\x01\x02".pack('v', 45).$header.pack('vvvVV', 0, 0, 0, 0, \strlen($files)).$name.$extra;
+            $files .= "PK\x03\x04".$header.$name.$extra.$data;
+        }
+
+        return self::raw($files.$directory."PK\x05\x06".pack('vvvvVVv', 0, 0, 3, 3, \strlen($directory), \strlen($files), 0));
+    }
+
     public static function raw(string $bytes): string
     {
         $path = tempnam(sys_get_temp_dir(), 'exe-test-');
