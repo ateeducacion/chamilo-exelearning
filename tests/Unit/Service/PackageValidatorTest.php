@@ -40,6 +40,18 @@ final class PackageValidatorTest extends TestCase
         self::assertSame('Test package', $result->metadata->title);
     }
 
+    public function testAcceptsAnEntryWithTwoTimes(): void
+    {
+        // eXeLearning writes the time of an entry when it adds it, and again at the end of the ZIP.
+        $bytes = (string) file_get_contents(ZipFactory::valid());
+        $time = (int) strpos($bytes, "PK\x01\x02") + 12;
+        $bytes[$time] = \chr(\ord($bytes[$time]) ^ 1);
+
+        $result = (new PackageValidator())->validate(ZipFactory::raw($bytes), 'p.elpx');
+
+        self::assertSame('Test package', $result->metadata->title);
+    }
+
     /**
      * @param array<string, string> $entries
      */

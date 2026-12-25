@@ -52,7 +52,7 @@ final class PackageValidator
         }
 
         $zip = new ZipArchive();
-        if (true !== $zip->open($zipPath, ZipArchive::CHECKCONS | ZipArchive::RDONLY)) {
+        if (true !== $zip->open($zipPath, ZipArchive::RDONLY)) {
             throw new PackageException(PackageException::INVALID_ZIP);
         }
 

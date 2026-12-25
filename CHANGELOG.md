@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Packages that eXeLearning took more than two seconds to export are no longer refused as damaged.
+
 ## [4.0.6]
 
 First release, bundling eXeLearning editor v4.0.6. Plugin releases follow the bundled editor version, as in the
