@@ -15,8 +15,8 @@ export async function login(page, user) {
   expect(response.ok(), `login as ${user}`).toBeTruthy();
 }
 
-/** The content URL of the package iframe on the viewer page. */
+/** The signed HTTP resource URL used by the reader on the viewer page. */
 export async function contentUrl(page, id) {
   await page.goto(plugin('view.php', `&id=${id}`));
-  return page.locator('iframe.exelearning-frame').getAttribute('src');
+  return page.locator('iframe.exelearning-frame').getAttribute('data-exe-reader');
 }

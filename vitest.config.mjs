@@ -6,6 +6,7 @@ export default defineConfig({
     include: ['tests/js/**/*.test.js'],
     coverage: {
       provider: 'v8',
+      exclude: ['resources/js/reader/*.min.js'],
       include: ['resources/js/**/*.js'],
       reporter: ['text', 'lcov'],
       reportsDirectory: 'coverage/js',

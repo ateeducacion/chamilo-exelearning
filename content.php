@@ -60,7 +60,16 @@ if (null === $package || $package->getContentHash() !== $hash || !PackagePath::i
 }
 
 $storage = $plugin->storage();
-$key = PackageStorage::packagePrefix($package->getCourseId(), (int) $package->getId()).'/'.$hash.'/'.$relative;
+$directory = PackageStorage::packagePrefix($package->getCourseId(), (int) $package->getId()).'/'.$hash;
+if (isset($_GET['manifest'])) {
+    header('Content-Type: application/json');
+    header('Cache-Control: private, no-store');
+    header('X-Content-Type-Options: nosniff');
+    echo json_encode($storage->publishedPaths($directory), \JSON_THROW_ON_ERROR);
+
+    exit;
+}
+$key = $directory.'/'.$relative;
 $stream = $storage->readStream($key);
 if (null === $stream) {
     $fail(404);
@@ -72,7 +81,7 @@ while (ob_get_level() > 0) {
 
 header_remove('Pragma');
 header_remove('Expires');
-foreach (ContentPolicy::headersFor($relative, 'document' === ($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '')) as $name => $value) {
+foreach (ContentPolicy::headersFor($relative, true) as $name => $value) {
     header($name.': '.$value);
 }
 $size = $storage->fileSize($key);

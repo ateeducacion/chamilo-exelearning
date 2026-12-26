@@ -11,6 +11,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 - Packages that eXeLearning took more than two seconds to export are no longer refused as damaged.
+- The viewer requests audio and video only for the page that uses them, and a missing secondary file no longer
+  prevents the whole package from opening. A notice says when some media could not be loaded.
+- The package's own download button downloads the original `.elpx` for users who can edit it and explains the
+  restriction to everyone else.
+- A video that an activity plays itself, such as a game question or an interactive video, appears inside the
+  activity and stays there in the game's own fullscreen.
 
 ## [4.0.6]
 

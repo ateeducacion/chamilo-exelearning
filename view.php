@@ -36,13 +36,21 @@ if (null !== $plugin->packageForEdit($id) && $plugin->isEditorEnabled()) {
     $actions .= ' <a class="btn btn--primary" href="'.$e($plugin->url('edit.php', ['id' => $id])).'">'.$plugin->e('edit').'</a>';
 }
 
+// The package's own download button needs the same rights as download.php.
+$download = $plugin->canEdit()
+    ? 'data-download="'.$e($plugin->url('download.php', ['id' => $id])).'"'
+    : 'data-download-denied="'.$plugin->e('reader_download_denied').'"';
+
 $html = '<link rel="stylesheet" href="'.$e($plugin->assetUrl('resources/css/exelearning.css')).'">'
     .'<div class="exelearning-viewer" data-exelearning-viewer>'
     .'<div class="exelearning-toolbar">'.$actions.'</div>'
-    .'<iframe class="exelearning-frame" title="'.$e($package->getTitle()).'" src="'.$e($contentUrl).'"'
-    .' sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-downloads"'
+    .'<iframe class="exelearning-frame" title="'.$e($package->getTitle()).'" data-exe-reader="'.$e($contentUrl).'"'
+    .' data-loading="'.$plugin->e('reader_loading').'" data-error="'.$plugin->e('reader_error').'"'
+    .' data-missing="'.$plugin->e('reader_missing').'" data-media="'.$plugin->e('reader_media').'" '.$download
+    .' sandbox="allow-scripts"'
     .' allow="fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>'
     .'</div>'
+    .'<script type="module" src="'.$e($plugin->assetUrl('resources/js/reader/view.js')).'"></script>'
     .'<script src="'.$e($plugin->assetUrl('resources/js/viewer.js')).'"></script>';
 
 $view = new Template($package->getTitle());
