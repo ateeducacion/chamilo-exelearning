@@ -123,7 +123,13 @@ final class ContentPolicyTest extends TestCase
         self::assertTrue(PackagePath::isForbiddenName('a/b/x.PHP'));
         self::assertTrue(PackagePath::isForbiddenName('.user.ini'));
         self::assertTrue(PackagePath::isForbiddenName('x.phtml'));
+        self::assertTrue(PackagePath::isForbiddenName('x.php82'));
+        self::assertTrue(PackagePath::isForbiddenName('web.config.'));
+        self::assertTrue(PackagePath::isForbiddenName('.user.ini '));
+        self::assertTrue(PackagePath::isForbiddenName('a/x.php::$DATA'));
         self::assertFalse(PackagePath::isForbiddenName('photo.png'));
+        self::assertFalse(PackagePath::isForbiddenName('ejemplo.php.txt'));
+        self::assertFalse(PackagePath::isForbiddenName('Manual.php 8.pdf'));
         self::assertFalse(PackagePath::isForbiddenName('php-notes.html'));
     }
 }
