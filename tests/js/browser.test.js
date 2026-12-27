@@ -21,7 +21,7 @@ describe('editor host page', () => {
       i18n: { saving: 'saving', unsaved: 'unsaved' },
     };
     const controls = {
-      iframe: { contentWindow: editorWindow },
+      iframe: { contentWindow: editorWindow, dataset: { src: '/editor.php' } },
       '[data-exelearning-save]': saveButton,
       '[data-exelearning-close]': closeButton,
       '[data-exelearning-status]': status,
@@ -33,7 +33,7 @@ describe('editor host page', () => {
     };
     const win = {
       addEventListener: (type, fn) => { listeners[type] = fn; },
-      location: { assign: vi.fn() },
+      location: { origin, assign: vi.fn() }, setTimeout, clearTimeout, removeEventListener: vi.fn(),
     };
     vi.stubGlobal('window', win);
     vi.stubGlobal('document', {
@@ -43,8 +43,9 @@ describe('editor host page', () => {
 
     await import('../../resources/js/editor.js');
     const send = (data) => listeners.message({ data, source: editorWindow, origin });
-    send({ type: 'DOCUMENT_LOADED' });
-    expect(root.dataset.loaded).toBe('true');
+    expect(controls.iframe.src).toBe('/editor.php');
+    send({ type: 'DOCUMENT_LOADED', projectImported: true });
+    await vi.waitFor(() => expect(root.dataset.loaded).toBe('true'));
     expect(status.textContent).toBe('');
     expect(saveButton.disabled).toBe(false);
     click.close();
@@ -58,9 +59,11 @@ describe('editor host page', () => {
     expect(saveButton.disabled).toBe(true);
     expect(status.dataset.state).toBe('info');
     expect(status.textContent).toBe('saving');
-    expect(editorWindow.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'REQUEST_EXPORT' }), origin);
+    expect(editorWindow.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'REQUEST_SAVE' }), origin, []);
     click.save();
     expect(editorWindow.postMessage).toHaveBeenCalledTimes(1);
+    send({ type: 'DOCUMENT_LOAD_ERROR' });
+    await vi.waitFor(() => expect(root.dataset.loaded).toBe('false'));
   });
 });
 
@@ -73,59 +76,21 @@ describe('embedded editor bridge', () => {
     expect(win.addEventListener).not.toHaveBeenCalled();
   });
 
-  it('numbers document updates, marks exports and rejects foreign messages', async () => {
-    vi.useFakeTimers();
+  it('only relays non-repeating save shortcuts to the trusted parent', async () => {
     const origin = 'https://lms.example';
     const parent = { postMessage: vi.fn() };
-    const listeners = {};
     const documentListeners = {};
-    const win = {
-      parent,
-      __EXE_EMBEDDING_CONFIG__: { parentOrigin: origin },
-      addEventListener: (type, fn) => { listeners[type] = fn; },
-    };
-    vi.stubGlobal('window', win);
-    vi.stubGlobal('document', {
-      addEventListener: (type, fn) => { documentListeners[type] = fn; },
-    });
+    vi.stubGlobal('window', { parent, __EXE_EMBEDDING_CONFIG__: { parentOrigin: origin } });
+    vi.stubGlobal('document', { addEventListener: (type, fn) => { documentListeners[type] = fn; } });
     await import('../../resources/js/editor-bridge.js');
-    vi.advanceTimersByTime(1000);
-    const manager = {};
-    const first = { on: vi.fn() };
-    manager.ydoc = first;
-    win.eXeLearning = { app: { project: { _yjsBridge: { documentManager: manager } } } };
-    vi.advanceTimersByTime(1000);
-    expect(first.on).toHaveBeenCalledWith('update', expect.any(Function));
-    const update = first.on.mock.calls[0][1];
-    update();
-    update();
-    expect(parent.postMessage).not.toHaveBeenCalled();
-
-    const send = (data, source = parent, messageOrigin = origin) => {
-      listeners.message({ data, source, origin: messageOrigin });
-    };
-    send({ type: 'REQUEST_EXPORT', requestId: 'foreign' }, {});
-    send({ type: 'REQUEST_EXPORT', requestId: 'foreign' }, parent, 'https://other.example');
-    send(null);
-    expect(parent.postMessage).not.toHaveBeenCalled();
-    send({ type: 'REQUEST_EXPORT', requestId: 'save' });
-    expect(parent.postMessage).toHaveBeenLastCalledWith({ type: 'EXPORT_MARK', requestId: 'save', seq: 2 }, origin);
-    vi.advanceTimersByTime(300);
-    expect(parent.postMessage).toHaveBeenLastCalledWith({ type: 'DOCUMENT_CHANGED', seq: 2 }, origin);
-    vi.advanceTimersByTime(700);
-    expect(first.on).toHaveBeenCalledTimes(1);
-
-    const second = { on: vi.fn() };
-    manager.ydoc = second;
-    vi.advanceTimersByTime(1000);
-    expect(second.on).toHaveBeenCalledWith('update', expect.any(Function));
-
     const preventDefault = vi.fn();
     documentListeners.keydown({ key: 'x', ctrlKey: true, preventDefault });
     expect(preventDefault).not.toHaveBeenCalled();
-    documentListeners.keydown({ key: 'S', ctrlKey: true, preventDefault });
+    const shortcut = { key: 'S', ctrlKey: true, preventDefault, stopImmediatePropagation: vi.fn() };
+    documentListeners.keydown(shortcut);
     expect(preventDefault).toHaveBeenCalledOnce();
-    expect(parent.postMessage).toHaveBeenLastCalledWith({ type: 'SAVE_SHORTCUT' }, origin);
+    documentListeners.keydown({ ...shortcut, repeat: true });
+    expect(parent.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'SAVE_SHORTCUT' }, origin);
   });
 });
 

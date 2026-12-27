@@ -35,8 +35,8 @@ foreach ($names as $name) {
 }
 foreach (['plugin.php', 'install.php', 'uninstall.php', 'start.php', 'view.php', 'content.php', 'edit.php', 'editor.php', 'save.php', 'download.php', 'config.php',
     'src/ExeLearningPlugin.php', 'src/Entity/ExeLearningPackage.php', 'src/EventSubscriber/ExeLearningCleanupEventSubscriber.php',
-    'lang/en_US.php', 'lang/es.php', 'resources/js/editor.js', 'resources/js/editor-bridge.js', 'LICENSE', 'README.md',
-    'dist/static/index.html', 'dist/static/.editor-version'] as $required) {
+    'lang/en_US.php', 'lang/es.php', 'resources/js/editor.js', 'resources/js/editor-bridge.js', 'resources/vendor/EmbeddingClient.js', 'LICENSE', 'README.md',
+    'dist/static/index.html', 'dist/static/app/preview.html', 'dist/static/app/embedding/manifest.json', 'dist/static/.editor-version'] as $required) {
     if (!$has('ExeLearning/'.$required)) {
         $errors[] = "Missing: $required";
     }

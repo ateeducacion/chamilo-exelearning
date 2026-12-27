@@ -56,6 +56,10 @@ test.describe.serial('package lifecycle', () => {
     expect(response.status(), await response.text()).toBe(200);
     await expect(root).toHaveAttribute('data-dirty', 'false');
 
+    await title.evaluate(() => location.reload());
+    await expect(root).toHaveAttribute('data-loaded', 'false', { timeout: 60_000 });
+    await expect(page.locator('[data-exelearning-save]')).toBeDisabled();
+
     const after = await contentUrl(page, id);
     expect(after).not.toBe(before);
     await expect(page.frameLocator('iframe.exelearning-frame').locator('body')).toContainText('Edited by E2E');

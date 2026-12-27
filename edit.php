@@ -35,10 +35,8 @@ if (!$plugin->isEditorEnabled()) {
 }
 
 $config = [
-    'origin' => rtrim((string) preg_replace('#^(https?://[^/]+).*$#', '$1', api_get_path(WEB_PATH)), '/'),
     'saveUrl' => $plugin->url('save.php'),
     'returnUrl' => $plugin->url('start.php'),
-    'viewUrl' => $plugin->url('view.php'),
     'packageId' => $id,
     'expectedHash' => $package?->getContentHash() ?? '',
     'tokenName' => ExeLearningPlugin::CSRF_PREFIX.'_sec_token',
@@ -49,7 +47,9 @@ $config = [
         'saveFailed' => $plugin->get_lang('save_failed'),
         'conflict' => $plugin->get_lang('save_conflict'),
         'unsaved' => $plugin->get_lang('unsaved_changes'),
-        'loading' => $plugin->get_lang('editor_loading'),
+        'loadFailed' => $plugin->get_lang('reader_error'),
+        'unknown' => $plugin->get_lang('save_unknown'),
+        'pending' => $plugin->get_lang('save_pending'),
     ],
 ];
 $editorUrl = $plugin->url('editor.php', $id > 0 ? ['id' => $id] : []);
@@ -81,7 +81,7 @@ header('X-Content-Type-Options: nosniff');
         <button type="button" class="btn btn--primary" data-exelearning-save disabled><?php echo $plugin->e('save'); ?></button>
         <button type="button" class="btn btn--plain" data-exelearning-close><?php echo $plugin->e('close'); ?></button>
     </header>
-    <iframe class="exelearning-editor-frame" title="<?php echo $plugin->e('plugin_title'); ?>" src="<?php echo $e($editorUrl); ?>" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
+    <iframe class="exelearning-editor-frame" title="<?php echo $plugin->e('plugin_title'); ?>" data-src="<?php echo $e($editorUrl); ?>" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
 </div>
 <script type="module" src="<?php echo $e($plugin->assetUrl('resources/js/editor.js')); ?>"></script>
 </body>

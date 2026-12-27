@@ -231,7 +231,7 @@ final class MetadataAndBootstrapTest extends TestCase
         self::assertStringNotContainsString('</script><script>alert(1)', $html);
     }
 
-    public function testAvailabilityNeedsIndexAndAppDirectory(): void
+    public function testAvailabilityRequiresAnIsolatedEditor(): void
     {
         $dir = sys_get_temp_dir().'/exe-static-'.bin2hex(random_bytes(4));
         mkdir($dir);
@@ -239,7 +239,15 @@ final class MetadataAndBootstrapTest extends TestCase
         file_put_contents($dir.'/index.html', 'x');
         self::assertFalse(EditorBootstrap::isAvailable($dir));
         mkdir($dir.'/app');
+        self::assertFalse(EditorBootstrap::isAvailable($dir));
+        file_put_contents($dir.'/app/preview.html', 'preview');
+        self::assertFalse(EditorBootstrap::isAvailable($dir));
+        mkdir($dir.'/app/embedding');
+        file_put_contents($dir.'/app/embedding/manifest.json', '{}');
         self::assertTrue(EditorBootstrap::isAvailable($dir));
+        unlink($dir.'/app/embedding/manifest.json');
+        rmdir($dir.'/app/embedding');
+        unlink($dir.'/app/preview.html');
         rmdir($dir.'/app');
         unlink($dir.'/index.html');
         rmdir($dir);

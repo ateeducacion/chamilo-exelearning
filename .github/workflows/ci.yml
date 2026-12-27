@@ -113,6 +113,10 @@ jobs:
 
   package:
     runs-on: ubuntu-latest
+    env:
+      EXELEARNING_EDITOR_REPO_URL: https://github.com/ateeducacion/exelearning.git
+      EXELEARNING_EDITOR_REF: 423dc8271b57895b552db4c70554ca82e026ba05
+      EXELEARNING_EDITOR_REF_TYPE: branch
     steps:
       - uses: actions/checkout@v7
         with:
@@ -127,7 +131,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: dist/static
-          key: editor-${{ hashFiles('.editor-version') }}
+          key: editor-${{ env.EXELEARNING_EDITOR_REF }}
       - if: steps.editor.outputs.cache-hit != 'true'
         run: make build-editor
       - name: Build and inspect the release ZIP

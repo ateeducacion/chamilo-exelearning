@@ -50,8 +50,8 @@ visibility. Files: `ExeLearning/c<course>/p<id>/<sha256>.elpx` and `.../<sha256>
 - Event subscribers must be in the **global namespace** and named `*EventSubscriber.php`, or Chamilo
   silently ignores them. Entities live under `Chamilo\PluginBundle\ExeLearning\Entity`. New classes need
   `composer dump-autoload` in Chamilo (classmap).
-- Package HTML is untrusted author content on the site origin. Do not loosen `ContentPolicy`, do not
-  drop the `event.source` + `event.origin` check in `editor.js`, and never take "saved" from a message.
+- Package HTML is untrusted author content on the site origin. Do not loosen `ContentPolicy`, keep the
+  `event.source` + `event.origin` check in the shared `EmbeddingClient` used by `editor.js`, and never take "saved" from a message.
 - A save must never replace valid content with invalid content: validate, store the new version
   completely, then switch the row (`ExeLearningPlugin::replacePackage()`).
 - `dist/static/` and `exelearning/` are build outputs: never edit or commit them.

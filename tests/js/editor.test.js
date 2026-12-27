@@ -1,206 +1,179 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { isEditorMessage, createEditorController } from '../../resources/js/editor.js';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { createEditorController } from '../../resources/js/editor.js';
 
-const ORIGIN = 'https://lms.example';
+const origin = 'https://lms.example';
+const accepted = { ok: true, id: 1, hash: 'h2' };
+const response = (result = accepted, status = 200) => ({ ok: status === 200, status, json: async () => result });
 
-function setup(overrides = {}) {
-  const editorWindow = { postMessage: vi.fn() };
-  const frame = { contentWindow: editorWindow };
+function setup(packageId = 1) {
+  vi.useFakeTimers();
+  const postMessage = vi.fn();
+  const frame = { contentWindow: { postMessage } };
   const listeners = {};
   const win = {
     addEventListener: (type, fn) => { listeners[type] = fn; },
-    confirm: vi.fn(() => false),
-    location: { assign: vi.fn() },
+    removeEventListener: (type) => { delete listeners[type]; },
+    setTimeout, clearTimeout, confirm: vi.fn(() => false),
+    location: { origin, assign: vi.fn() },
   };
-  const ui = { status: vi.fn(), setSaving: vi.fn(), title: () => 'New title', sync: vi.fn() };
-  const fetchFn = overrides.fetchFn || vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, id: 9, hash: 'h2' }) }));
+  vi.stubGlobal('window', win);
+  const ui = { status: vi.fn(), setDisabled: vi.fn(), title: () => 'New title', sync: vi.fn() };
+  const fetchFn = vi.fn(async () => response());
   const config = {
-    origin: ORIGIN,
-    saveUrl: '/save.php',
-    returnUrl: '/start.php',
-    packageId: 1,
-    expectedHash: 'h1',
-    tokenName: 'exelearning_sec_token',
-    token: 'tok',
-    i18n: { saving: 'saving', saved: 'saved', saveFailed: 'failed', conflict: 'conflict', unsaved: 'unsaved?' },
+    saveUrl: '/save.php', returnUrl: '/start.php', packageId, expectedHash: packageId ? 'h1' : '',
+    tokenName: 'exelearning_sec_token', token: 'tok',
+    i18n: { saved: 'saved', saveFailed: 'failed', loadFailed: 'load', conflict: 'conflict',
+      unknown: 'unknown', pending: 'pending', saving: 'saving', unsaved: 'unsaved' },
   };
-  const controller = createEditorController({ frame, config, ui, win, fetchFn });
-  const send = (data, source = editorWindow, origin = ORIGIN) => listeners.message({ data, source, origin });
-  return { controller, editorWindow, frame, win, ui, fetchFn, listeners, send };
+  const controller = createEditorController({ frame, config, ui, fetchFn });
+  const send = (data, source = frame.contentWindow, from = origin) => listeners.message({ data, source, origin: from });
+  const sent = () => postMessage.mock.lastCall[0];
+  const start = () => {
+    send({ type: 'EXELEARNING_READY', capabilities: ['CONFIRM_SAVE'] });
+    send({ type: 'DOCUMENT_LOADED', projectImported: packageId > 0 });
+    return controller.ready;
+  };
+  const file = (requestId = sent().requestId) => ({ type: 'SAVE_FILE', requestId, bytes: new Uint8Array([5, 6]) });
+  const dirty = () => send({ type: 'EXELEARNING_EVENT', event: 'PROJECT_DIRTY' });
+  return { ...controller, ui, fetchFn, postMessage, listeners, win, send, sent, start, file, dirty };
 }
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-describe('isEditorMessage', () => {
-  const editorWindow = {};
-  const frame = { contentWindow: editorWindow };
-
-  it('accepts only the editor window on the site origin', () => {
-    expect(isEditorMessage({ source: editorWindow, origin: ORIGIN, data: { type: 'X' } }, frame, ORIGIN)).toBe(true);
-  });
-
-  it('rejects a same-origin message from another window (the package viewer)', () => {
-    expect(isEditorMessage({ source: {}, origin: ORIGIN, data: { type: 'EXPORT_FILE' } }, frame, ORIGIN)).toBe(false);
-  });
-
-  it('rejects the editor window on a foreign origin', () => {
-    expect(isEditorMessage({ source: editorWindow, origin: 'https://evil.example', data: { type: 'X' } }, frame, ORIGIN)).toBe(false);
-  });
-
-  it('rejects malformed data', () => {
-    expect(isEditorMessage({ source: editorWindow, origin: ORIGIN, data: 'EXPORT_FILE' }, frame, ORIGIN)).toBe(false);
-    expect(isEditorMessage({ source: editorWindow, origin: ORIGIN, data: null }, frame, ORIGIN)).toBe(false);
-    expect(isEditorMessage({ source: editorWindow, origin: ORIGIN, data: { type: 1 } }, frame, ORIGIN)).toBe(false);
-  });
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe('editor controller', () => {
-  let t;
-  beforeEach(() => { t = setup(); });
-
-  it('configures the editor when it announces itself, posting only to the site origin', () => {
+  it('only accepts the editor window and site origin, and requires a confirmed import', async () => {
+    const t = setup();
+    t.send({ type: 'EXELEARNING_READY' }, {});
+    t.send({ type: 'EXELEARNING_READY' }, undefined, 'https://other.example');
+    for (const data of ['SAVE_FILE', { type: 1 }, null]) t.send(data);
+    expect(await t.save()).toBe(false);
+    expect(t.postMessage).not.toHaveBeenCalled();
     t.send({ type: 'EXELEARNING_READY' });
-    expect(t.editorWindow.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'CONFIGURE' }), ORIGIN);
-  });
-
-  it('does not save before the document is loaded', () => {
-    expect(t.controller.save()).toBe(false);
-    expect(t.editorWindow.postMessage).not.toHaveBeenCalled();
-  });
-
-  it('saves: requests an export, uploads the bytes with the CSRF token and the expected hash', async () => {
+    expect(t.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'CONFIGURE' }), origin, []);
     t.send({ type: 'DOCUMENT_LOADED' });
-    t.send({ type: 'DOCUMENT_CHANGED' });
-    expect(t.controller.save()).toBe(true);
-    const request = t.editorWindow.postMessage.mock.calls.at(-1)[0];
-    expect(request).toMatchObject({ type: 'REQUEST_EXPORT', data: { format: 'elpx' } });
+    await t.ready;
+    expect(await t.save()).toBe(false);
+    expect(t.ui.status).toHaveBeenCalledWith('load', 'error');
+  });
 
-    t.send({ type: 'EXPORT_FILE', requestId: request.requestId, bytes: new ArrayBuffer(4) });
-    await flush();
-
+  it.each([0, 1])('confirms the saved bytes after PHP accepts them, packageId %i', async (id) => {
+    const t = setup(id);
+    await t.start();
+    t.dirty();
+    const saving = t.save();
+    const request = t.sent();
+    expect(request).toMatchObject({ type: 'REQUEST_SAVE', data: { confirmSave: true } });
+    t.send(t.file('stale'));
+    t.send(t.file(), {});
+    t.send(t.file(), undefined, 'https://other.example');
+    expect(await t.save()).toBe(false);
+    expect(t.fetchFn).not.toHaveBeenCalled();
+    t.send(t.file());
+    await vi.advanceTimersByTimeAsync(0);
     const [url, init] = t.fetchFn.mock.calls[0];
     expect(url).toBe('/save.php');
-    expect(init.method).toBe('POST');
+    expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin' });
+    expect(init.body.get('package').size).toBe(2);
     expect(init.body.get('exelearning_sec_token')).toBe('tok');
-    expect(init.body.get('expected_hash')).toBe('h1');
-    expect(init.body.get('id')).toBe('1');
-    expect(t.controller.state.expectedHash).toBe('h2');
-    expect(t.controller.state.dirty).toBe(false);
+    expect(init.body.get('expected_hash')).toBe(id ? 'h1' : '');
+    expect(init.body.get('id')).toBe(String(id));
+    expect(t.sent()).toEqual({ type: 'CONFIRM_SAVE', requestId: request.requestId });
+    t.send({ type: 'STATE', requestId: request.requestId, isDirty: false });
+    expect(await saving).toBe(true);
+    expect(t.state).toMatchObject({ packageId: 1, expectedHash: 'h2', dirty: false });
     expect(t.ui.status).toHaveBeenLastCalledWith('saved', 'success');
   });
 
-  it('ignores an EXPORT_FILE spoofed by the package viewer (same origin, other window)', async () => {
-    t.send({ type: 'DOCUMENT_LOADED' });
-    t.controller.save();
-    const { requestId } = t.editorWindow.postMessage.mock.calls.at(-1)[0];
+  it.each(['change', 'pending', 'lost'])('keeps new changes or a lost confirmation dirty (%s)', async (mode) => {
+    const t = setup();
+    await t.start();
+    const saved = t.save();
+    t.send(t.file());
+    if (mode === 'change') t.dirty();
+    await vi.advanceTimersByTimeAsync(0);
+    if (mode === 'lost') await vi.advanceTimersByTimeAsync(15001);
+    else t.send({ type: 'STATE', requestId: t.sent().requestId, isDirty: mode === 'pending' });
+    expect(await saved).toBe(true);
+    expect(t.state).toMatchObject({ dirty: true, expectedHash: 'h2' });
+    expect(t.ui.status).toHaveBeenLastCalledWith('pending', 'info');
+  });
 
-    t.send({ type: 'EXPORT_FILE', requestId, bytes: new ArrayBuffer(4) }, { postMessage() {} });
-    await flush();
-
+  it.each(['EXELEARNING_READY', 'DOCUMENT_LOAD_ERROR'])('invalidates pending saves on %s', async (type) => {
+    const t = setup();
+    await t.start();
+    const saving = t.save();
+    const late = t.file();
+    t.send({ type });
+    t.send(late);
+    expect(await saving).toBe(false);
+    expect(await t.save()).toBe(false);
+    expect(t.ui.setDisabled).toHaveBeenLastCalledWith(true);
     expect(t.fetchFn).not.toHaveBeenCalled();
   });
 
-  it('ignores an EXPORT_FILE that answers no pending request', async () => {
-    t.send({ type: 'DOCUMENT_LOADED' });
-    t.send({ type: 'EXPORT_FILE', requestId: 'forged', bytes: new ArrayBuffer(4) });
-    await flush();
+  it('unblocks a timed-out export, ignores late files and rejects empty replies', async () => {
+    const t = setup();
+    await t.start();
+    t.send({ type: 'SAVE_SHORTCUT' });
+    const late = t.file();
+    await vi.advanceTimersByTimeAsync(60001);
+    expect(t.state.saving).toBe(false);
+    expect(t.ui.status).toHaveBeenLastCalledWith('failed', 'error');
+    expect(t.ui.setDisabled).toHaveBeenLastCalledWith(false);
+    const retry = t.save();
+    t.send(late);
+    t.send({ ...t.file(), bytes: new ArrayBuffer(0) });
+    expect(await retry).toBe(false);
+    const rejected = t.save();
+    t.send({ type: 'REQUEST_SAVE_ERROR', requestId: t.sent().requestId });
+    expect(await rejected).toBe(false);
     expect(t.fetchFn).not.toHaveBeenCalled();
   });
 
-  it('keeps the page dirty when the editor changed after the exported state', async () => {
-    t.send({ type: 'DOCUMENT_LOADED' });
-    t.send({ type: 'DOCUMENT_CHANGED', seq: 1 });
-    t.controller.save();
-    const { requestId } = t.editorWindow.postMessage.mock.calls.at(-1)[0];
-    t.send({ type: 'EXPORT_MARK', requestId, seq: 1 });
-    t.send({ type: 'DOCUMENT_CHANGED', seq: 2 });
-    t.send({ type: 'EXPORT_FILE', requestId, bytes: new ArrayBuffer(4) });
-    await flush();
-    expect(t.controller.state.dirty).toBe(true);
+  it.each([409, 422])('keeps the previous revision after HTTP %i', async (status) => {
+    const t = setup();
+    await t.start();
+    t.dirty();
+    t.fetchFn.mockResolvedValue(response({ ok: false, error: 'invalid' }, status));
+    const saving = t.save();
+    t.send(t.file());
+    expect(await saving).toBe(false);
+    expect(t.ui.status).toHaveBeenLastCalledWith(status === 409 ? 'conflict' : 'invalid', 'error');
+    expect(t.state).toMatchObject({ expectedHash: 'h1', dirty: true, loaded: true });
   });
 
-  it('is clean after a save even when the last change is reported late', async () => {
-    t.send({ type: 'DOCUMENT_LOADED' });
-    t.send({ type: 'EXELEARNING_EVENT', event: 'PROJECT_DIRTY' });
-    t.controller.save();
-    const { requestId } = t.editorWindow.postMessage.mock.calls.at(-1)[0];
-    t.send({ type: 'EXPORT_MARK', requestId, seq: 3 });
-    // The debounced notification for changes 1..3 arrives after the export started.
-    t.send({ type: 'DOCUMENT_CHANGED', seq: 3 });
-    t.send({ type: 'EXPORT_FILE', requestId, bytes: new ArrayBuffer(4) });
-    await flush();
-    expect(t.controller.state.dirty).toBe(false);
+  it.each(['invalid', 'timeout', 'not-json'])('prevents a duplicate write on an ambiguous upload (%s)', async (mode) => {
+    const t = setup(0);
+    await t.start();
+    if (mode === 'timeout') {
+      t.fetchFn.mockImplementation((_, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', reject)));
+    } else if (mode === 'invalid') t.fetchFn.mockResolvedValue(response({ ok: true }));
+    else t.fetchFn.mockResolvedValue({ ok: false, status: 413, json: async () => { throw new Error('html'); } });
+    const saving = t.save();
+    t.send(t.file());
+    await vi.advanceTimersByTimeAsync(120001);
+    expect(await saving).toBe(false);
+    expect(t.ui.status).toHaveBeenLastCalledWith('unknown', 'error');
+    expect(await t.save()).toBe(false);
+    expect(t.fetchFn).toHaveBeenCalledOnce();
   });
 
-  it('ignores an EXPORT_MARK for another request', async () => {
-    t.send({ type: 'DOCUMENT_LOADED' });
-    t.send({ type: 'DOCUMENT_CHANGED', seq: 5 });
-    t.controller.save();
-    const { requestId } = t.editorWindow.postMessage.mock.calls.at(-1)[0];
-    t.send({ type: 'EXPORT_MARK', requestId: 'other', seq: 0 });
-    t.send({ type: 'EXPORT_FILE', requestId, bytes: new ArrayBuffer(4) });
-    await flush();
-    expect(t.controller.state.dirty).toBe(false);
-  });
-
-  it('reports a conflict on 409 and keeps the old expected hash', async () => {
-    t = setup({ fetchFn: vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ ok: false, error: 'x' }) })) });
-    t.send({ type: 'DOCUMENT_LOADED' });
-    t.send({ type: 'DOCUMENT_CHANGED' });
-    t.controller.save();
-    const { requestId } = t.editorWindow.postMessage.mock.calls.at(-1)[0];
-    t.send({ type: 'EXPORT_FILE', requestId, bytes: new ArrayBuffer(4) });
-    await flush();
-    expect(t.ui.status).toHaveBeenLastCalledWith('conflict', 'error');
-    expect(t.controller.state.expectedHash).toBe('h1');
-    expect(t.controller.state.dirty).toBe(true);
-  });
-
-  it('treats a non-JSON answer (e.g. a 413 from the web server) as a failure', async () => {
-    t = setup({ fetchFn: vi.fn(async () => ({ ok: false, status: 413, json: async () => { throw new Error('html'); } })) });
-    t.send({ type: 'DOCUMENT_LOADED' });
-    t.controller.save();
-    const { requestId } = t.editorWindow.postMessage.mock.calls.at(-1)[0];
-    t.send({ type: 'EXPORT_FILE', requestId, bytes: new ArrayBuffer(4) });
-    await flush();
-    expect(t.ui.status).toHaveBeenLastCalledWith('failed', 'error');
-  });
-
-  it('reports export errors from the editor', () => {
-    t.send({ type: 'DOCUMENT_LOADED' });
-    t.controller.save();
-    const { requestId } = t.editorWindow.postMessage.mock.calls.at(-1)[0];
-    t.send({ type: 'REQUEST_EXPORT_ERROR', requestId });
-    expect(t.ui.status).toHaveBeenLastCalledWith('failed', 'error');
-    expect(t.controller.state.saving).toBe(false);
-  });
-
-  it('asks before closing with unsaved changes and stays when declined', () => {
-    t.send({ type: 'DOCUMENT_LOADED' });
-    t.send({ type: 'DOCUMENT_CHANGED' });
-    expect(t.controller.close()).toBe(false);
-    expect(t.win.confirm).toHaveBeenCalledWith('unsaved?');
-    expect(t.win.location.assign).not.toHaveBeenCalled();
-  });
-
-  it('closes without asking when there is nothing to save', () => {
-    expect(t.controller.close()).toBe(true);
-    expect(t.win.confirm).not.toHaveBeenCalled();
-    expect(t.win.location.assign).toHaveBeenCalledWith('/start.php');
-  });
-
-  it('blocks unload only while dirty', () => {
+  it('warns on navigation and asks before discarding changes', async () => {
+    const t = setup();
+    await t.start();
     const event = { preventDefault: vi.fn() };
     t.listeners.beforeunload(event);
     expect(event.preventDefault).not.toHaveBeenCalled();
-    t.send({ type: 'EXELEARNING_EVENT', event: 'PROJECT_DIRTY' });
+    t.dirty();
     t.listeners.beforeunload(event);
-    expect(event.preventDefault).toHaveBeenCalled();
-  });
-
-  it('saves on the keyboard shortcut relayed by the editor', () => {
-    t.send({ type: 'DOCUMENT_LOADED' });
-    t.send({ type: 'SAVE_SHORTCUT' });
-    expect(t.editorWindow.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'REQUEST_EXPORT' }), ORIGIN);
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(t.close()).toBe(false);
+    t.win.confirm.mockReturnValue(true);
+    expect(t.close()).toBe(true);
+    expect(t.win.location.assign).toHaveBeenCalledWith('/start.php');
+    expect(t.listeners.beforeunload).toBeUndefined();
   });
 });

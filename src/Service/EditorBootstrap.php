@@ -30,7 +30,8 @@ final class EditorBootstrap
     public static function isAvailable(string $staticDir): bool
     {
         return is_readable($staticDir.'/index.html')
-            && (is_dir($staticDir.'/app') || is_dir($staticDir.'/libs'));
+            && is_readable($staticDir.'/app/preview.html')
+            && is_readable($staticDir.'/app/embedding/manifest.json');
     }
 
     /**
