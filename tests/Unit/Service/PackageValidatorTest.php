@@ -89,7 +89,7 @@ final class PackageValidatorTest extends TestCase
     }
 
     /**
-     * The table is corpus/entry-names.json of https://github.com/ateeducacion/elpx-test-corpus, v0.6.0.
+     * The table is corpus/entry-names.json of https://github.com/ateeducacion/elpx-test-corpus, v0.6.1.
      */
     public function testAgreesWithTheEntryNamesOfTheCorpus(): void
     {
@@ -107,6 +107,16 @@ final class PackageValidatorTest extends TestCase
                 || substr_count($n['name'], '/') > 20;
             self::assertSame(null !== $n['refuse'], $refused, (string) json_encode($n));
         }
+    }
+
+    /**
+     * Two entries with one name: the size that is checked is of one, and what is read is the other.
+     * It is invalid/duplicate-entries of https://github.com/ateeducacion/elpx-test-corpus, v0.6.1.
+     */
+    public function testRejectsRepeatedEntries(): void
+    {
+        $this->expectExceptionObject(new PackageException(PackageException::INVALID_ZIP));
+        (new PackageValidator())->validate(__DIR__.'/../../fixtures/duplicate-entries.elpx', 'p.elpx');
     }
 
     public function testRejectsSymlinks(): void
