@@ -115,7 +115,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       EXELEARNING_EDITOR_REPO_URL: https://github.com/ateeducacion/exelearning.git
-      EXELEARNING_EDITOR_REF: 675d88ee60fd9df162c4269ff656a911ff7e5b88
+      EXELEARNING_EDITOR_REF: 8f2ca8c46712e82287ba9ded59c2dda1d380804c
       EXELEARNING_EDITOR_REF_TYPE: branch
     steps:
       - uses: actions/checkout@v7
