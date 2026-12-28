@@ -7,10 +7,13 @@ declare(strict_types=1);
 namespace Chamilo\PluginBundle\ExeLearning\Tests\Unit\Service;
 
 use Chamilo\PluginBundle\ExeLearning\Service\PackageException;
+use Chamilo\PluginBundle\ExeLearning\Service\PackagePath;
 use Chamilo\PluginBundle\ExeLearning\Service\PackageValidator;
 use Chamilo\PluginBundle\ExeLearning\Tests\Support\ZipFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+
+use const JSON_THROW_ON_ERROR;
 
 /**
  * The validator is the only gate between an uploaded file and storage: every
@@ -83,6 +86,37 @@ final class PackageValidatorTest extends TestCase
         yield 'htaccess' => [['.htaccess' => 'x'], PackageException::UNSAFE_PATH];
 
         yield 'stream wrapper' => [['phar://x' => 'x'], PackageException::UNSAFE_PATH];
+    }
+
+    /**
+     * The table is corpus/entry-names.json of https://github.com/ateeducacion/elpx-test-corpus, v0.6.1.
+     */
+    public function testAgreesWithTheEntryNamesOfTheCorpus(): void
+    {
+        $json = (string) file_get_contents(__DIR__.'/../../fixtures/entry-names.json');
+        $names = json_decode($json, true, flags: JSON_THROW_ON_ERROR)['names'];
+        self::assertNotEmpty($names);
+
+        foreach ($names as $n) {
+            // Accepted here: storage is not executed, and a course on PHP may attach it.
+            if ('shell.php.txt' === $n['name']) {
+                continue;
+            }
+            // The same three conditions as PackageValidator::checkEntry().
+            $refused = !PackagePath::isSafe($n['name']) || PackagePath::isForbiddenName($n['name'])
+                || substr_count($n['name'], '/') > 20;
+            self::assertSame(null !== $n['refuse'], $refused, (string) json_encode($n));
+        }
+    }
+
+    /**
+     * Two entries with one name: the size that is checked is of one, and what is read is the other.
+     * It is invalid/duplicate-entries of https://github.com/ateeducacion/elpx-test-corpus, v0.6.1.
+     */
+    public function testRejectsRepeatedEntries(): void
+    {
+        $this->expectExceptionObject(new PackageException(PackageException::INVALID_ZIP));
+        (new PackageValidator())->validate(__DIR__.'/../../fixtures/duplicate-entries.elpx', 'p.elpx');
     }
 
     public function testRejectsSymlinks(): void

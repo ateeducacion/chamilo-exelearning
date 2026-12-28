@@ -17,8 +17,9 @@ final class PackagePath
     /**
      * File names that must never land in storage, even though storage is not
      * executed: defence in depth if the plugins filesystem is ever exposed.
+     * Windows drops trailing dots and spaces, and "::$DATA" names the file itself.
      */
-    private const string FORBIDDEN_NAME = '/(^\.ht|^\.user\.ini$|\.(php\d?|phtml|phar|pht|phps|cgi|pl|py|sh|asp|aspx|jsp)$)/i';
+    private const string FORBIDDEN_NAME = '/(^\.ht|(^\.user\.ini|^web\.config|\.(php\d*|phtml|phar|pht|phps|cgi|pl|py|sh|asp|aspx|jsp))[.\s]*+(::\$DATA[.\s]*+)?$)/i';
 
     /**
      * Whether $path is a safe relative path: no empty, "." or ".." segment, no

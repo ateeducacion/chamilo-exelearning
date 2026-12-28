@@ -15,7 +15,7 @@ use const PATHINFO_EXTENSION;
  *
  * Accepts only .elpx (or .zip) archives with an ODE 2.0 content.xml and an
  * index.html at the root. Rejects legacy .elp (contentv3.xml), unsafe entry
- * names, symlinks, executable names, too many entries, oversized content and
+ * names, symlinks, executable names, repeated entries, too many entries, oversized content and
  * suspicious compression ratios. The whole archive is rejected on the first
  * bad entry: nothing is extracted from a package that fails.
  */
@@ -109,6 +109,10 @@ final class PackageValidator
                 throw new PackageException(PackageException::TOO_LARGE);
             }
 
+            // Of two entries with one name, the size would be of one and what is read, the other.
+            if (isset($files[$name])) {
+                throw new PackageException(PackageException::INVALID_ZIP);
+            }
             $files[$name] = $size;
         }
 
