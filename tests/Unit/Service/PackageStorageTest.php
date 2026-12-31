@@ -39,6 +39,8 @@ final class PackageStorageTest extends TestCase
         (new PackageStorage($fs))->store($zip, $package, self::PREFIX);
 
         $dir = self::PREFIX.'/'.$package->sha256;
+        $paths = (new PackageStorage($fs))->publishedPaths($dir);
+        self::assertEqualsCanonicalizing(array_keys($package->files), $paths);
         self::assertSame('body{}', $fs->read($dir.'/content/css/a.css'));
         self::assertTrue($fs->fileExists($dir.'/index.html'));
         self::assertSame((string) file_get_contents($zip), $fs->read($dir.'.elpx'));

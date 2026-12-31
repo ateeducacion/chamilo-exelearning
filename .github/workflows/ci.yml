@@ -20,6 +20,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Verify the shared eXeLearning reader and media scripts
+        working-directory: resources/js/reader
+        run: sha256sum --check SHA256SUMS
+
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
@@ -109,6 +113,10 @@ jobs:
 
   package:
     runs-on: ubuntu-latest
+    env:
+      EXELEARNING_EDITOR_REPO_URL: https://github.com/ateeducacion/exelearning.git
+      EXELEARNING_EDITOR_REF: ea82a7de83c22df8a89534af181c92f39fac7eb7
+      EXELEARNING_EDITOR_REF_TYPE: branch
     steps:
       - uses: actions/checkout@v7
         with:
@@ -123,7 +131,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: dist/static
-          key: editor-${{ hashFiles('.editor-version') }}
+          key: editor-${{ env.EXELEARNING_EDITOR_REF }}
       - if: steps.editor.outputs.cache-hit != 'true'
         run: make build-editor
       - name: Build and inspect the release ZIP
@@ -180,3 +188,22 @@ jobs:
             playwright-report
             test-results
           retention-days: 7
+
+  reader:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install --prefix "$RUNNER_TEMP/reader" --ignore-scripts playwright@1.66.0
+      - run: '"$RUNNER_TEMP/reader/node_modules/.bin/playwright" install --with-deps ${{ matrix.browser }}'
+      - run: node resources/js/reader/browser.mjs ${{ matrix.browser }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/reader/node_modules

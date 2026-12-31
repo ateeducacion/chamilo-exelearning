@@ -216,6 +216,8 @@ package: ## Build build/ExeLearning-$(VERSION).zip, stamping VERSION into the pa
 	@php scripts/check-version.php $(VERSION)
 	@test -s .editor-version || { echo ".editor-version is missing or empty"; exit 1; }
 	@test -f dist/static/index.html || { echo "dist/static/ missing: run make build-editor"; exit 1; }
+	@node resources/vendor/verify.mjs --editor dist/static --build-hash 797e815cd079971364f6abc810fac7025c7245cd9bf35432b5a7e53b072dc231
+	@cmp resources/vendor/EmbeddingClient.js dist/static/app/embedding/EmbeddingClient.js
 	@cp .editor-version dist/static/.editor-version
 	rm -rf $(PACKAGE_DIR)/$(PLUGIN_NAME) $(PACKAGE_DIR)/$(PLUGIN_NAME)-$(VERSION).zip
 	mkdir -p $(PACKAGE_DIR)/$(PLUGIN_NAME)

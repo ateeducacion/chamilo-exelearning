@@ -44,7 +44,7 @@ Other targets: `make down`, `make logs`, `make shell`, `make clean` (drops the d
 ## Embedded editor
 
 ```bash
-make build-editor      # fetches exelearning/exelearning at .editor-version (v4.0.6) and builds dist/static/
+make build-editor      # use the same compatible editor revision as CI for this branch
 ```
 
 `dist/static/` and the `exelearning/` checkout are gitignored and never edited by hand. Without `dist/static/` the plugin works in
@@ -78,6 +78,8 @@ To enforce merge protection, require the CI jobs and Codecov coverage statuses i
 GitHub ruleset for `main`. Repository settings are not managed by the workflow.
 
 ## Releases
+
+The isolated editor needs the capabilities checked by `resources/vendor/verify.mjs`. The old v4.0.6 release pin lacks them. Before publishing, select a release with a matching client and run `make package` and `make check-package`.
 
 Plugin releases follow the bundled editor version, as in the other eXeLearning integrations: `v4.0.6` ships editor
 `v4.0.6`. The source keeps `ExeLearningPlugin::VERSION = '0.0.0'`; `make package VERSION=X.Y.Z` stamps the version into

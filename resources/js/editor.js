@@ -1,151 +1,113 @@
-// Bridge between the editor host page (edit.php) and the embedded editor.
-//
-// The editor iframe and the package viewer share the site origin, so an
-// origin check alone would let package content spoof editor messages: every
-// message must come from the editor iframe's own window AND the site origin.
-// "Saved" is never taken from a message, only from save.php's response.
+import { EmbeddingClient } from '../vendor/EmbeddingClient.js';
 
-/**
- * Whether a message event comes from the editor iframe on the expected origin.
- */
-export function isEditorMessage(event, frame, origin) {
-  return Boolean(
-    frame
-      && frame.contentWindow
-      && event.source === frame.contentWindow
-      && event.origin === origin
-      && event.data
-      && typeof event.data === 'object'
-      && typeof event.data.type === 'string',
-  );
-}
+export function createEditorController({ frame, config, ui, fetchFn = fetch }) {
+  const state = { loaded: false, dirty: false, saving: false, packageId: config.packageId, expectedHash: config.expectedHash };
+  const editor = new EmbeddingClient(frame);
+  const { i18n } = config;
 
-/**
- * Wire the editor page. Dependencies are injected for tests.
- */
-export function createEditorController({ frame, config, ui, win = window, fetchFn = fetch }) {
-  const state = { loaded: false, dirty: false, saving: false, pending: null, seq: 0, exportSeq: 0, packageId: config.packageId, expectedHash: config.expectedHash };
+  function sync() {
+    ui.setDisabled(!state.loaded || state.saving);
+    ui.sync(state);
+  }
 
-  const post = (message) => frame.contentWindow.postMessage(message, config.origin);
+  function invalidate(message = i18n.loadFailed) {
+    state.loaded = false;
+    ui.status(message, 'error');
+    sync();
+  }
 
-  const setStatus = (text, kind = 'info') => ui.status(text, kind);
+  editor.onMessage((message) => {
+    if (message.type === 'EXELEARNING_READY') {
+      if (state.loaded) return invalidate();
+      editor.configure({ hideUI: { fileMenu: true, saveButton: true, userMenu: true } });
+    } else if (message.type === 'DOCUMENT_LOAD_ERROR') {
+      invalidate();
+    } else if (message.type === 'EXELEARNING_EVENT' && message.event === 'PROJECT_DIRTY') {
+      state.dirty = true;
+      sync();
+    } else if (message.type === 'SAVE_SHORTCUT') {
+      save();
+    }
+  });
+
+  // An existing package must never be replaced with a blank startup document.
+  const allowBlank = config.packageId === 0;
+  const ready = editor.ready('DOCUMENT_LOADED', { allowBlank }).then((message) => {
+    if (message.projectImported !== (config.packageId > 0)) return invalidate();
+    state.loaded = true;
+    state.dirty ||= message.isDirty === true;
+    ui.status('');
+    sync();
+  }, () => invalidate());
 
   async function upload(bytes) {
     const body = new FormData();
     body.append('package', new Blob([bytes], { type: 'application/zip' }), 'package.elpx');
-    body.append('id', String(state.packageId || 0));
+    body.append('id', String(state.packageId));
     body.append('expected_hash', state.expectedHash || '');
     body.append('title', ui.title());
     body.append(config.tokenName, config.token);
-
-    let response;
-    let result;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 120000);
     try {
-      response = await fetchFn(config.saveUrl, { method: 'POST', body, credentials: 'same-origin' });
-      result = await response.json();
+      const response = await fetchFn(config.saveUrl, {
+        method: 'POST', body, credentials: 'same-origin', signal: controller.signal,
+      });
+      const result = await response.json();
+      if (response.status === 409 || result?.ok === false) {
+        ui.status(response.status === 409 ? i18n.conflict : result.error || i18n.saveFailed, 'error');
+        return false;
+      }
+      if (response.ok && result?.ok === true && Number.isInteger(result.id) && result.id > 0
+          && (!state.packageId || state.packageId === result.id) && typeof result.hash === 'string' && result.hash) {
+        state.packageId = result.id;
+        state.expectedHash = result.hash;
+        return true;
+      }
     } catch {
-      result = null;
+      // The server might already have stored the new package. Never submit it twice.
+    } finally {
+      window.clearTimeout(timeout);
     }
-
-    state.saving = false;
-    ui.setSaving(false);
-
-    if (!response || !response.ok || !result || result.ok !== true) {
-      const conflict = response && response.status === 409;
-      setStatus(conflict ? config.i18n.conflict : (result && result.error) || config.i18n.saveFailed, 'error');
-      return false;
-    }
-
-    state.packageId = result.id;
-    state.expectedHash = result.hash;
-    // Changes numbered after the exported state are still unsaved.
-    state.dirty = state.seq > state.exportSeq;
-    setStatus(config.i18n.saved, 'success');
-    sync();
-    return true;
+    invalidate(i18n.unknown);
+    return false;
   }
 
-  function save() {
+  async function save() {
     if (!state.loaded || state.saving) return false;
     state.saving = true;
-    // Fallback when the bridge sends no EXPORT_MARK: what we have seen so far.
-    state.exportSeq = state.seq;
-    ui.setSaving(true);
-    setStatus(config.i18n.saving);
-    state.pending = `save-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    post({ type: 'REQUEST_EXPORT', requestId: state.pending, data: { format: 'elpx', filename: 'package.elpx' } });
-    return true;
+    sync();
+    ui.status(i18n.saving, 'info');
+    try {
+      const file = await editor.requestSave();
+      if (!state.loaded || !(await upload(file.bytes))) return false;
+      state.dirty = !(await file.confirm().catch(() => false));
+      if (state.loaded) ui.status(state.dirty ? i18n.pending : i18n.saved, state.dirty ? 'info' : 'success');
+      return true;
+    } catch {
+      if (state.loaded) ui.status(i18n.saveFailed, 'error');
+      return false;
+    } finally {
+      state.saving = false;
+      sync();
+    }
   }
 
   function close() {
-    if (state.dirty && !win.confirm(config.i18n.unsaved)) return false;
-    state.dirty = false;
-    win.location.assign(config.returnUrl);
+    if ((state.dirty || state.saving) && !window.confirm(i18n.unsaved)) return false;
+    window.removeEventListener('beforeunload', warn);
+    window.location.assign(config.returnUrl);
     return true;
   }
 
-  const sync = () => ui.sync && ui.sync(state);
-
-  function onMessage(event) {
-    if (!isEditorMessage(event, frame, config.origin)) return;
-    handle(event.data);
-    sync();
-  }
-
-  function handle(message) {
-
-    switch (message.type) {
-      case 'EXELEARNING_READY':
-        post({ type: 'CONFIGURE', requestId: 'configure', data: { hideUI: { fileMenu: true, saveButton: true, userMenu: true } } });
-        break;
-      case 'DOCUMENT_LOADED':
-        state.loaded = true;
-        ui.setSaving(false);
-        setStatus('');
-        break;
-      case 'DOCUMENT_CHANGED':
-        state.seq = Math.max(state.seq, Number(message.seq) || state.seq + 1);
-        state.dirty = true;
-        break;
-      case 'EXPORT_MARK':
-        if (message.requestId === state.pending) state.exportSeq = Number(message.seq) || 0;
-        break;
-      case 'EXELEARNING_EVENT':
-        if (message.event === 'PROJECT_DIRTY') state.dirty = true;
-        break;
-      case 'SAVE_SHORTCUT':
-        save();
-        break;
-      case 'EXPORT_FILE':
-        if (message.requestId === state.pending && message.bytes) {
-          state.pending = null;
-          upload(message.bytes);
-        }
-        break;
-      case 'REQUEST_EXPORT_ERROR':
-        if (message.requestId === state.pending) {
-          state.pending = null;
-          state.saving = false;
-          ui.setSaving(false);
-          setStatus(config.i18n.saveFailed, 'error');
-        }
-        break;
-      default:
-        break;
-    }
-  }
-
-  function onBeforeUnload(event) {
-    if (!state.dirty) return undefined;
+  function warn(event) {
+    if (!state.dirty && !state.saving) return;
     event.preventDefault();
     event.returnValue = '';
-    return '';
   }
+  window.addEventListener('beforeunload', warn);
 
-  win.addEventListener('message', onMessage);
-  win.addEventListener('beforeunload', onBeforeUnload);
-
-  return { state, save, close, onMessage, upload };
+  return { state, ready, save, close };
 }
 
 function init() {
@@ -166,8 +128,8 @@ function init() {
         status.textContent = text;
         status.dataset.state = kind;
       },
-      setSaving(saving) {
-        saveButton.disabled = saving;
+      setDisabled(disabled) {
+        saveButton.disabled = disabled;
       },
       title: () => (title ? title.value : ''),
       sync(state) {
@@ -177,6 +139,7 @@ function init() {
     },
   });
 
+  frame.src = frame.dataset.src;
   saveButton.addEventListener('click', () => controller.save());
   root.querySelector('[data-exelearning-close]').addEventListener('click', () => controller.close());
   document.addEventListener('keydown', (event) => {
